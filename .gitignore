@@ -1,0 +1,3 @@
+plano*.json
+*backup*.json
+node_modules/
