@@ -1,7 +1,7 @@
 // Guarda só os arquivos do app. Ao publicar qualquer mudança, aumente a VERSAO.
-const VERSAO = 1;
+const VERSAO = 2;
 const PREFIXO = 'rotina-pwa-', CACHE = PREFIXO + VERSAO;
-const ARQUIVOS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/db.js', 'js/regras.js', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
+const ARQUIVOS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/db.js', 'js/regras.js', 'icons/rosa-180.png', 'icons/rosa-192.png', 'icons/rosa-512.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(ARQUIVOS.map(a => new Request(a, { cache: 'reload' }))))));
