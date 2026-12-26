@@ -89,3 +89,14 @@ test('escala cobre os valores e tem faixa mínima', () => {
     assert.ok(e.min >= 0 && e.min <= Math.min(...v) && e.max >= Math.max(...v) && e.max - e.min >= f && e.marcas.length <= 6, JSON.stringify(e));
   }
 });
+test('treino aberto sem séries não conta como em curso', () => {
+  assert.equal(R.emCurso(S('2027-01-04', 'A', [], 10, 'andamento')), false);
+  assert.equal(R.emCurso(S('2027-01-04', 'A', [8], 10, 'andamento')), true);
+  assert.equal(R.emCurso(S('2027-01-04', 'A', [8])), false);
+});
+test('substituições são validadas', () => {
+  const com = detalhes => R.planoValido({ ...plano, dieta: { refeicoes: [{ nome: 'R', itens: ['a'], detalhes }] } });
+  assert.equal(com([{ trocas: ['b'] }]), true);
+  assert.equal(com([null]), true);
+  assert.equal(com([{ trocas: 'b' }]), false);
+});

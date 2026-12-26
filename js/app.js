@@ -84,9 +84,9 @@ function cartaoTreino() {
   const p = plano();
   const doDia = D.sessoes.filter(s => s.data === E.data).sort((a, b) => b.criadaEm - a.criadaEm);
   const feito = doDia.find(s => s.status === 'concluida');
-  const aberta = R.sessoesDaSemana(D.sessoes, E.data).findLast(s => s.status === 'andamento');
+  const aberta = R.sessoesDaSemana(D.sessoes, E.data).findLast(R.emCurso);
   const cx = (rot, tit, sub, acao) => `<section class="cartao treino"><div><h2>${rot}</h2><strong>${tit}</strong><p>${sub}</p></div>${acao}</section>`;
-  if (aberta) return cx('Treino em andamento', `Treino ${esc(aberta.treino)}`, `iniciado em ${curta(aberta.data)}`, `<button class="principal" data-acao="abrir" data-v="${esc(aberta.id)}">Continuar</button>`);
+  if (aberta) return cx('Treino da vez', `Treino ${esc(aberta.treino)}`, `${aberta.exercicios.filter(completo).length} de ${aberta.exercicios.length} exercícios completos`, `<button class="principal" data-acao="abrir" data-v="${esc(aberta.id)}">Continuar</button>`);
   if (feito) return cx('Treino do dia', `Treino ${esc(feito.treino)} feito`, `${feito.exercicios.filter(completo).length} de ${feito.exercicios.length} exercícios completos`, `<button data-acao="abrir" data-v="${esc(feito.id)}">Ver</button>`);
   const l = R.proximoTreino(p, D.sessoes, E.data);
   if (p.diasDescanso.includes(R.diaSemana(E.data))) return cx('Treino', 'Descanso', l ? `Próximo da sequência: ${esc(l)}` : 'Semana de treinos completa', '<button data-acao="aba" data-v="treino">Registrar</button>');
@@ -125,9 +125,9 @@ const TELAS = {
     if (s) return telaSessao(s);
     const p = plano(), sem = R.sessoesDaSemana(D.sessoes, E.data), vez = R.proximoTreino(p, D.sessoes, E.data);
     return cabecalhoData('Treino') + `<section class="lista">${Object.entries(p.ficha).map(([l, ex]) => {
-      const f = sem.findLast(x => x.treino === l);
-      const sub = f ? (f.status === 'concluida' ? `Feito em ${curta(f.data)}` : `Em andamento desde ${curta(f.data)}`) : `${ex.length} exercícios`;
-      return `<button class="cartao letra" data-acao="${f ? 'abrir' : 'iniciar'}" data-v="${esc(f ? f.id : l)}"><b>${esc(l)}</b><span>${l === vez && !f ? '<em>Treino da vez</em>' : ''}${sub}<small>${ex.slice(0, 3).map(i => esc(nomeEx(i.ex))).join(', ')}…</small></span><i>›</i></button>`;
+      const f = sem.findLast(x => x.treino === l && (x.status === 'concluida' || R.emCurso(x))), feito = f?.status === 'concluida';
+      const sub = feito ? `Feito em ${curta(f.data)}` : `${ex.length} exercícios`;
+      return `<button class="cartao letra" data-acao="${f ? 'abrir' : 'iniciar'}" data-v="${esc(f ? f.id : l)}"><b>${esc(l)}</b><span>${l === vez && !feito ? '<em>Treino da vez</em>' : ''}${sub}<small>${ex.slice(0, 3).map(i => esc(nomeEx(i.ex))).join(', ')}…</small></span><i>›</i></button>`;
     }).join('')}</section>`;
   },
 
@@ -181,7 +181,10 @@ const TELAS = {
 };
 
 const lista = v => Array.isArray(v) ? v : [];
-const verDieta = p => p.dieta.refeicoes.map(r => `<section class="cartao"><h2 class="nome">${esc(r.nome)}</h2><ul>${r.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('') +
+const verDieta = p => p.dieta.refeicoes.map(r => `<section class="cartao"><h2 class="nome">${esc(r.nome)}</h2><ul class="refeicao">${r.itens.map((i, n) => {
+  const d = r.detalhes?.[n];
+  return `<li>${esc(i)}${d?.opcoes ? `<small><b>Opções:</b> ${esc(d.opcoes.join(', '))}</small>` : ''}${d?.trocas ? `<small><b>Troque por:</b> ${esc(d.trocas.join(', '))}</small>` : ''}</li>`;
+}).join('')}</ul></section>`).join('') +
   (lista(p.dieta.observacoes).length ? `<section class="cartao"><h2>À parte</h2>${p.dieta.observacoes.map(o => `<p>${esc(o)}</p>`).join('')}</section>` : '');
 
 function verFicha(p) {
@@ -355,6 +358,9 @@ const ACOES = {
     mudarDia({ sono: a == null ? plano().metas.sono : Math.min(24, Math.max(0, a + Number(v))) }); render();
   },
   iniciar(v) {
+    // treino aberto sem nenhuma série conta como não iniciado: reaproveita com a data de agora
+    const vazia = R.sessoesDaSemana(D.sessoes, E.data).findLast(s => s.treino === v && s.status === 'andamento' && !R.emCurso(s));
+    if (vazia) { if (vazia.data !== E.data) { vazia.data = E.data; salvarSessao(vazia); } return abrirSessao(vazia); }
     const agora = Date.now(), id = `${agora}-${Math.random().toString(36).slice(2, 8)}`;
     const s = R.criarSessao(plano(), D.sessoes, v, E.data, id, agora);
     salvarSessao(s); abrirSessao(s);

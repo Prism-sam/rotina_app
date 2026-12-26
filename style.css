@@ -85,3 +85,4 @@ select{font:inherit;color:inherit;width:100%;min-height:44px;border:1px solid va
 .grafico .atipica{fill:var(--dica)}
 .legenda{display:flex;align-items:center;gap:8px}.legenda i{width:14px;height:14px;border-radius:3px;background:var(--dica);border:1px solid var(--linha)}
 summary{min-height:44px;display:flex;align-items:center;color:var(--cor);cursor:pointer}
+.refeicao{gap:10px}.refeicao small{display:block;font-size:.88rem;margin-top:2px}.refeicao small b{font-weight:600}

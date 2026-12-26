@@ -37,6 +37,7 @@ export function proximoTreino(plano, sessoes, iso) {
 }
 
 const temSerie = it => it.series.some(s => s.valor != null);
+export const emCurso = s => s.status === 'andamento' && s.exercicios.some(temSerie);
 const maisRecente = (a, b) => b.data.localeCompare(a.data) || b.criadaEm - a.criadaEm;
 
 // Prefere o mesmo treino; se não houver, usa outro treino só como referência de carga.
@@ -101,7 +102,7 @@ export function resumoSemana(plano, { dias, sessoes, medidas }, seg, hoje) {
   const pesos = ms.map(d => d.peso).filter(v => v != null);
   const n = Math.min(Math.max(concluidas.length, m.treinosMin), m.treinosIdeal);
   return {
-    treinos: concluidas.length, emAberto: semana.length - concluidas.length,
+    treinos: concluidas.length, emAberto: semana.filter(emCurso).length,
     dieta: ds.filter(d => d.dieta === 'segui' || d.dieta === 'livre').length,
     livres: ds.filter(d => d.dieta === 'livre').length,
     caminhada: ds.reduce((t, d) => t + (d.caminhada ?? 0), 0),
@@ -148,7 +149,9 @@ export function planoValido(p) {
     obj(p.ficha) && Object.keys(p.ficha).length > 0 &&
     Object.values(p.ficha).every(l => Array.isArray(l) && l.length && l.every(okEx)) &&
     obj(p.dieta) && Array.isArray(p.dieta.refeicoes) &&
-    p.dieta.refeicoes.every(r => obj(r) && texto(r.nome) && Array.isArray(r.itens) && r.itens.every(texto));
+    p.dieta.refeicoes.every(r => obj(r) && texto(r.nome) && Array.isArray(r.itens) && r.itens.every(texto) &&
+      (r.detalhes === undefined || (Array.isArray(r.detalhes) && r.detalhes.every(d => d === null || (obj(d) &&
+        [d.trocas, d.opcoes].every(l => l === undefined || (Array.isArray(l) && l.every(texto))))))));
 }
 
 export function backupValido(b) {
