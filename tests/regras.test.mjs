@@ -75,3 +75,17 @@ test('números e validação', () => {
   b.dados.dias = [{ data: 'x' }];
   assert.equal(R.backupValido(b), false);
 });
+test('pontos dos gráficos', () => {
+  const med = [{ data: '2027-01-04', peso: 50, cintura: 60 }, { data: '2027-01-10', peso: 51 }, { data: '2027-02-28', cintura: 59 }, { data: '2026-12-30', peso: 80 }];
+  assert.deepEqual(R.pontosPeso(plano, med), [{ n: 1, valor: 50.5, pesagens: 2 }]);
+  assert.deepEqual(R.pontosCintura(plano, med).map(p => [p.n, p.valor]), [[1, 60], [8, 59]]);
+  const ss = [S('2027-01-04', 'A', [12, 10], 20), S('2027-01-05', 'B', [6], 30), S('2027-01-12', 'A', [], 90)];
+  assert.deepEqual(R.pontosCarga(plano, ss, 'x|').map(p => [p.n, p.valor, p.reps, p.treino]), [[1, 30, 6, 'B']]);
+  assert.equal(R.opcoesCarga(plano, ss).length, 1);
+});
+test('escala cobre os valores e tem faixa mínima', () => {
+  for (const [v, f] of [[[50.5], 2], [[2], 10], [[20, 82.5], 10], [[60, 61.2], 4]]) {
+    const e = R.escala(v, f);
+    assert.ok(e.min >= 0 && e.min <= Math.min(...v) && e.max >= Math.max(...v) && e.max - e.min >= f && e.marcas.length <= 6, JSON.stringify(e));
+  }
+});

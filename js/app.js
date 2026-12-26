@@ -17,7 +17,7 @@ const CAMPOS = {
 
 let D;                       // dados em memória, espelho do banco
 let hoje = R.hojeISO();
-const E = { aba: 'hoje', data: hoje, semana: R.segundaDe(hoje), sessao: null, aberto: 0, secao: 'dieta', letra: null };
+const E = { aba: 'hoje', data: hoje, semana: R.segundaDe(hoje), sessao: null, aberto: 0, secao: 'dieta', letra: null, graf: 'peso', carga: null };
 let persistente = null, escritas = 0, fila = Promise.resolve();
 
 // ---------- Dados ----------
@@ -165,6 +165,7 @@ const TELAS = {
       ${linha('Pesagens', r.pesagens, m.pesagens, `${r.pesagens} de ${m.pesagens}`)}</section>
     <section class="cartao numeros"><div><small>Peso médio</small><b>${fmt(r.pesoMedio)}</b><small>${dif == null ? 'kg' : `kg · ${dif > 0 ? '+' : dif < 0 ? '−' : ''}${fmt(Math.abs(dif))} na semana`}</small></div>
       <div><small>Cintura</small><b>${fmt(r.cintura)}</b><small>cm</small></div><div><small>Quadril</small><b>${fmt(r.quadril)}</b><small>cm</small></div></section>` : '<section class="cartao"><p>Esta semana ainda não começou. Você já pode marcá-la como atípica.</p></section>'}
+    <section class="cartao" id="graficos">${graficos()}</section>
     <section class="cartao"><label class="linha"><span>Semana atípica<small>viagem, feriado, doença; nada é escondido</small></span><input type="checkbox" data-check="atipica" ${sem?.atipica ? 'checked' : ''}></label>
       <input class="nota" data-texto="semana" maxlength="500" aria-label="Nota da semana" placeholder="Nota da semana (opcional)" value="${esc(sem?.nota)}"></section>
     ${lembreteBackup()}`;
@@ -202,6 +203,50 @@ function verDados(p) {
     ${p ? '<section class="cartao"><h2>Plano</h2><p>Importe outro plano.json para mudar a ficha, a dieta ou as metas. Seus registros continuam.</p><button data-acao="importar">Trocar plano</button></section>' : ''}
     <section class="cartao"><h2>Armazenamento</h2><p>${persistente ? 'Protegido contra limpeza automática do navegador.' : 'O navegador ainda não garantiu a proteção dos dados. Instale o app na tela inicial e mantenha o backup em dia.'}</p></section>`;
 }
+
+// ---------- Gráficos ----------
+function dadosGrafico() {
+  const p = plano();
+  if (E.graf === 'peso') return { un: 'kg', faixa: 2, titulo: 'Peso médio por semana', pontos: R.pontosPeso(p, D.medidas), detalhe: x => `${x.pesagens} ${x.pesagens === 1 ? 'pesagem' : 'pesagens'}`, vazio: 'A média aparece a partir da primeira pesagem do plano.' };
+  if (E.graf === 'cintura') return { un: 'cm', faixa: 4, titulo: 'Cintura', pontos: R.pontosCintura(p, D.medidas), detalhe: x => `medida em ${curta(x.data)}`, vazio: 'A linha aparece a partir da primeira medida do plano.' };
+  const ops = R.opcoesCarga(p, D.sessoes).map(o => ({ ...o, nome: nomeEx(o.exercicioId) + (o.variacao ? ` (${o.variacao})` : '') })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (!ops.some(o => o.chave === E.carga)) E.carga = ops[0]?.chave ?? null;
+  return { un: 'kg', faixa: 10, titulo: 'Maior carga da semana', ops, pontos: R.pontosCarga(p, D.sessoes, E.carga), detalhe: x => `${fmt(x.reps)} reps, treino ${x.treino}`, vazio: 'As cargas aparecem a partir do primeiro treino do plano.' };
+}
+const leitura = (g, x) => `<b>${fmt(x.valor, 2)} ${g.un}</b> semana ${x.n} · ${esc(g.detalhe(x))}`;
+
+function graficos() {
+  const g = dadosGrafico(), aba = (v, t) => `<button data-acao="graf" data-v="${v}" aria-pressed="${E.graf === v}">${t}</button>`;
+  const topo = `<h2>Evolução no plano</h2><div class="opcoes tres">${aba('peso', 'Peso')}${aba('cintura', 'Cintura')}${aba('cargas', 'Cargas')}</div>
+    ${g.ops?.length ? `<select data-carga aria-label="Exercício">${g.ops.map(o => `<option value="${esc(o.chave)}" ${o.chave === E.carga ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</select>` : ''}`;
+  if (!g.pontos.length) return `${topo}<p>${g.vazio}</p>`;
+  const sem = R.semanasDoPlano(plano()), e = R.escala(g.pontos.map(x => x.valor), g.faixa);
+  const L = 34, W = 320, A = 24, B = 150, col = (W - L) / sem.length;
+  const X = n => +(L + col * (n - .5)).toFixed(1), Y = v => +(B - (v - e.min) / (e.max - e.min) * (B - A)).toFixed(1);
+  const ult = g.pontos.at(-1);
+  return `${topo}<p class="leitura"><small>${g.titulo}</small><span aria-live="polite">${leitura(g, ult)}</span></p>
+  <svg class="grafico" viewBox="0 0 ${W} 176" role="img" aria-label="${g.titulo}: ${g.pontos.map(x => `semana ${x.n}, ${fmt(x.valor, 2)} ${g.un}`).join('; ')}">
+    ${sem.map((s, i) => achar('semanas', 'segunda', s)?.atipica ? `<rect class="atipica" x="${L + col * i}" y="8" width="${col}" height="${B - 8}"/>` : '').join('')}
+    ${e.marcas.map(m => `<line class="grade" x1="${L}" x2="${W}" y1="${Y(m)}" y2="${Y(m)}"/><text x="${L - 6}" y="${Y(m) + 4}" text-anchor="end">${fmt(m)}</text>`).join('')}
+    ${sem.map((_, i) => `<text x="${X(i + 1)}" y="169" text-anchor="middle">S${i + 1}</text>`).join('')}
+    <line class="mira" x1="${X(ult.n)}" x2="${X(ult.n)}" y1="8" y2="${B}"/>
+    <polyline points="${g.pontos.map(x => `${X(x.n)},${Y(x.valor)}`).join(' ')}"/>
+    ${g.pontos.map(x => `<circle data-n="${x.n}" class="${x === ult ? 'atual' : ''}" cx="${X(x.n)}" cy="${Y(x.valor)}" r="${x === ult ? 6 : 4.5}"/>`).join('')}
+    ${g.pontos.map(x => `<rect class="alvo" data-ponto="${x.n}" x="${X(x.n) - col / 2}" y="0" width="${col}" height="176"/>`).join('')}
+  </svg>
+  ${sem.some(s => achar('semanas', 'segunda', s)?.atipica) ? '<p class="legenda"><i></i>Semana atípica</p>' : ''}
+  <details><summary>Ver em tabela</summary><table><thead><tr><th>Semana</th><th>${g.un}</th><th>Detalhe</th></tr></thead><tbody>${g.pontos.map(x => `<tr><td>${x.n}</td><td>${fmt(x.valor, 2)}</td><td>${esc(g.detalhe(x))}</td></tr>`).join('')}</tbody></table></details>`;
+}
+function marcarPonto(alvo) {
+  const n = Number(alvo.dataset.ponto), g = dadosGrafico(), x = g.pontos.find(q => q.n === n);
+  if (!x) return;
+  const svg = alvo.closest('svg');
+  svg.querySelectorAll('circle').forEach(c => { const a = Number(c.dataset.n) === n; c.classList.toggle('atual', a); c.setAttribute('r', a ? 6 : 4.5); });
+  const cx = $(`circle[data-n="${n}"]`, svg).getAttribute('cx');
+  $('.mira', svg).setAttribute('x1', cx); $('.mira', svg).setAttribute('x2', cx);
+  $('.leitura span').innerHTML = leitura(g, x);
+}
+const redesenhar = () => { $('#graficos').innerHTML = graficos(); };
 
 const boasVindas = () => `<section class="cartao"><h2>Para começar</h2>
   <ol><li><b>Instale primeiro.</b> No iPhone: Safari, Compartilhar, Adicionar à Tela de Início. No Android: menu do Chrome, Instalar app.</li>
@@ -297,6 +342,7 @@ function abrirSessao(s) {
 // ---------- Ações ----------
 const ACOES = {
   aba(v) { E.aba = v; if (v === 'treino') E.sessao = null; if (v === 'semana') E.semana = R.segundaDe(E.data); render(true); },
+  graf(v) { E.graf = v; redesenhar(); },
   secao(v) { E.secao = v; render(true); },
   letra(v) { E.letra = v; render(); },
   verDieta() { E.aba = 'plano'; E.secao = 'dieta'; render(true); },
@@ -392,6 +438,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-acao]');
   if (b && !b.disabled) ACOES[b.dataset.acao](b.dataset.v, b);
 });
+for (const tipo of ['click', 'pointerover']) document.addEventListener(tipo, e => { const a = e.target.closest?.('[data-ponto]'); if (a) marcarPonto(a); });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.num) {
@@ -417,6 +464,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'arquivo') { const f = t.files[0]; t.value = ''; if (f) importar(f); }
+  else if ('carga' in t.dataset) { E.carga = t.value; redesenhar(); }
   else if (t.dataset.check === 'pesei') mudarDia({ pesei: t.checked });
   else if (t.dataset.check === 'fotos') salvar('meses', 'mes', { mes: E.data.slice(0, 7), fotos: t.checked }, vazio('mes'));
   else if (t.dataset.check === 'atipica') { mudarSemana({ atipica: t.checked }); render(); }

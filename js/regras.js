@@ -164,3 +164,46 @@ export function backupValido(b) {
       s.exercicios.every(i => obj(i) && texto(i.exercicioId) && Number.isInteger(i.slot) && obj(i.alvo) && pos(i.alvo.series) && pos(i.alvo.min) && pos(i.alvo.max) &&
         Array.isArray(i.series) && i.series.every(r => obj(r) && numOuNull(r.carga) && numOuNull(r.valor))));
 }
+
+// ---------- Gráficos: um ponto por semana do plano ----------
+export const semanasDoPlano = plano => {
+  const base = segundaDe(plano.periodo.inicio);
+  return Array.from({ length: semanaDoPlano(plano, plano.periodo.fim).n }, (_, i) => addDias(base, 7 * i));
+};
+export const pontosPeso = (plano, medidas) => semanasDoPlano(plano).flatMap((seg, i) => {
+  const v = naSemana(seg, medidas).map(m => m.peso).filter(x => x != null);
+  return v.length ? [{ n: i + 1, valor: media(v), pesagens: v.length }] : [];
+});
+export const pontosCintura = (plano, medidas) => semanasDoPlano(plano).flatMap((seg, i) => {
+  const m = naSemana(seg, medidas).filter(x => x.cintura != null).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
+  return m ? [{ n: i + 1, valor: m.cintura, data: m.data }] : [];
+});
+// Maior carga da semana. Variações (máquina/livre) ficam separadas: as cargas não se comparam.
+export const chaveCarga = i => `${i.exercicioId}|${i.variacao ?? ''}`;
+const seriesComCarga = i => i.series.filter(s => s.valor != null && s.carga != null);
+export function pontosCarga(plano, sessoes, chave) {
+  return semanasDoPlano(plano).flatMap((seg, n) => {
+    let m = null;
+    for (const s of naSemana(seg, sessoes)) for (const i of s.exercicios) {
+      if (chaveCarga(i) !== chave) continue;
+      for (const r of seriesComCarga(i)) if (!m || r.carga > m.valor || (r.carga === m.valor && r.valor > m.reps)) m = { n: n + 1, valor: r.carga, reps: r.valor, treino: s.treino, data: s.data };
+    }
+    return m ? [m] : [];
+  });
+}
+export function opcoesCarga(plano, sessoes) {
+  const fim = addDias(semanasDoPlano(plano).at(-1), 6), v = new Map();
+  for (const s of sessoes) if (s.data >= segundaDe(plano.periodo.inicio) && s.data <= fim)
+    for (const i of s.exercicios) if (seriesComCarga(i).length) v.set(chaveCarga(i), { chave: chaveCarga(i), exercicioId: i.exercicioId, variacao: i.variacao });
+  return [...v.values()];
+}
+// Faixa mínima evita que uma oscilação pequena pareça uma grande mudança.
+export function escala(valores, faixaMinima) {
+  let min = Math.min(...valores), max = Math.max(...valores);
+  const falta = faixaMinima - (max - min);
+  if (falta > 0) { min -= falta / 2; max += falta / 2; }
+  if (min < 0) { max -= min; min = 0; }
+  const passo = [0.5, 1, 2, 5, 10, 20, 50, 100].find(p => (max - min) / p <= 4) ?? 200;
+  const de = Math.floor(min / passo) * passo, ate = Math.ceil(max / passo) * passo;
+  return { min: de, max: ate, marcas: Array.from({ length: Math.round((ate - de) / passo) + 1 }, (_, i) => de + i * passo) };
+}

@@ -73,3 +73,15 @@ ul{margin:0;padding-left:18px;display:grid;gap:5px}li::marker{color:var(--cor)}
 .nome{font-size:1.1rem;color:var(--tinta)}
 .letras{grid-template-columns:repeat(5,1fr)}
 .ficha{list-style:none;padding:0;gap:0}.ficha li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--linha)}.ficha small{display:block}.ficha b{white-space:nowrap;font-weight:600}
+select{font:inherit;color:inherit;width:100%;min-height:44px;border:1px solid var(--linha);border-radius:10px;background:var(--campo);padding:6px 10px}
+.leitura small{display:block}.leitura b{font-size:1.25rem;color:var(--tinta);margin-right:6px}
+.grafico{width:100%;height:auto;display:block;touch-action:pan-y}
+.grafico text{font-size:12px;fill:var(--suave)}
+.grafico .grade{stroke:var(--linha);stroke-width:1}
+.grafico .mira{stroke:var(--suave);stroke-width:1}
+.grafico polyline{fill:none;stroke:var(--cor);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.grafico circle{fill:var(--cor);stroke:var(--cartao);stroke-width:2}
+.grafico .alvo{fill:transparent;cursor:pointer}
+.grafico .atipica{fill:var(--dica)}
+.legenda{display:flex;align-items:center;gap:8px}.legenda i{width:14px;height:14px;border-radius:3px;background:var(--dica);border:1px solid var(--linha)}
+summary{min-height:44px;display:flex;align-items:center;color:var(--cor);cursor:pointer}
