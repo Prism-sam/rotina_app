@@ -17,7 +17,7 @@ const CAMPOS = {
 
 let D;                       // dados em memória, espelho do banco
 let hoje = R.hojeISO();
-const E = { aba: 'hoje', data: hoje, semana: R.segundaDe(hoje), sessao: null, aberto: 0 };
+const E = { aba: 'hoje', data: hoje, semana: R.segundaDe(hoje), sessao: null, aberto: 0, secao: 'dieta', letra: null };
 let persistente = null, escritas = 0, fila = Promise.resolve();
 
 // ---------- Dados ----------
@@ -108,7 +108,8 @@ const TELAS = {
     <section class="cartao"><h2>Dieta</h2>
       <div class="opcoes tres">${op('segui', 'Segui')}${op('livre', 'Refeição livre planejada')}${op('saiu', 'Saí do plano')}</div>
       ${E.data >= p.periodo.inicio && E.data <= m.pesarComidaAte ? `<label class="linha"><span>Pesei a comida</span><input type="checkbox" data-check="pesei" ${d.pesei ? 'checked' : ''}></label>` : ''}
-      <input class="nota" data-texto="nota" maxlength="500" aria-label="Nota sobre a dieta" placeholder="Nota (opcional)" value="${esc(d.nota)}"></section>
+      <input class="nota" data-texto="nota" maxlength="500" aria-label="Nota sobre a dieta" placeholder="Nota (opcional)" value="${esc(d.nota)}">
+      <button class="texto" data-acao="verDieta">Ver refeições do plano ›</button></section>
     <section class="cartao"><h2>Movimento e sono</h2>
       ${entrada('dias', 'caminhada', d.caminhada, 'Caminhada', 'min')}
       <div class="opcoes chips" role="group" aria-label="Atalhos de caminhada em minutos">${[...new Set([m.caminhadaDiaTreino, m.caminhadaExtra])].map(chip).join('')}</div>
@@ -170,15 +171,37 @@ const TELAS = {
   },
 
   plano() {
-    const p = plano(), ub = conf('ultimoBackup');
-    return `<header class="topo so"><div><h1>Plano e dados</h1><p>Tudo fica só neste aparelho</p></div></header>
-    ${p ? '' : boasVindas()}
-    <section class="cartao"><h2>Backup</h2><p>${ub ? `Último em ${curta(ub)}.` : 'Nenhum backup feito ainda.'}</p>
-      <div class="opcoes dois"><button class="principal" data-acao="exportar" ${p ? '' : 'disabled'}>Exportar</button><button data-acao="importar">Importar</button></div></section>
-    ${p ? `<section class="cartao"><h2>Plano</h2><p>${curta(p.periodo.inicio)} a ${curta(p.periodo.fim)}, treinos ${esc(Object.keys(p.ficha).join(', '))}. A consulta da ficha e da dieta chega na próxima etapa.</p><button data-acao="importar">Trocar plano</button></section>` : ''}
-    <section class="cartao"><h2>Armazenamento</h2><p>${persistente ? 'Protegido contra limpeza automática do navegador.' : 'O navegador ainda não garantiu a proteção dos dados. Instale o app na tela inicial e mantenha o backup em dia.'}</p></section>`;
+    const p = plano(), sec = p ? E.secao : 'dados';
+    const aba = (v, t) => `<button data-acao="secao" data-v="${v}" aria-pressed="${sec === v}">${t}</button>`;
+    return `<header class="topo so"><div><h1>Plano</h1>${p ? `<p>${curta(p.periodo.inicio)} a ${curta(p.periodo.fim)}</p>` : ''}</div></header>
+    ${p ? `<div class="opcoes tres secoes">${aba('dieta', 'Dieta')}${aba('ficha', 'Ficha')}${aba('dados', 'Dados')}</div>` : boasVindas()}
+    ${{ dieta: verDieta, ficha: verFicha, dados: verDados }[sec](p)}`;
   },
 };
+
+const lista = v => Array.isArray(v) ? v : [];
+const verDieta = p => p.dieta.refeicoes.map(r => `<section class="cartao"><h2 class="nome">${esc(r.nome)}</h2><ul>${r.itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('') +
+  (lista(p.dieta.observacoes).length ? `<section class="cartao"><h2>À parte</h2>${p.dieta.observacoes.map(o => `<p>${esc(o)}</p>`).join('')}</section>` : '');
+
+function verFicha(p) {
+  const letras = Object.keys(p.ficha);
+  const l = letras.includes(E.letra) ? E.letra : R.proximoTreino(p, D.sessoes, hoje) ?? letras[0];
+  const alvo = i => alvoTxt(i, UNID[p.exercicios[i.ex].medida]);
+  return `<div class="opcoes letras">${letras.map(x => `<button data-acao="letra" data-v="${esc(x)}" aria-pressed="${x === l}" aria-label="Treino ${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <section class="cartao"><h2 class="nome">Treino ${esc(l)}</h2><ul class="ficha">${p.ficha[l].map(i => {
+    const x = p.exercicios[i.ex];
+    const notas = [x.variacoes?.join(' ou '), x.unilateral && 'cada lado', x.obs, ...lista(i.alternativas).map(a => `ou ${nomeEx(a.ex)}, ${alvo(a)}`)].filter(Boolean);
+    return `<li><span>${esc(x.nome)}${notas.map(n => `<small>${esc(n)}</small>`).join('')}</span><b>${alvo(i)}</b></li>`;
+  }).join('')}</ul></section>`;
+}
+
+function verDados(p) {
+  const ub = conf('ultimoBackup');
+  return `<section class="cartao"><h2>Backup</h2><p>${ub ? `Último em ${curta(ub)}.` : 'Nenhum backup feito ainda.'} Tudo fica só neste aparelho.</p>
+      <div class="opcoes dois"><button class="principal" data-acao="exportar" ${p ? '' : 'disabled'}>Exportar</button><button data-acao="importar">Importar</button></div></section>
+    ${p ? '<section class="cartao"><h2>Plano</h2><p>Importe outro plano.json para mudar a ficha, a dieta ou as metas. Seus registros continuam.</p><button data-acao="importar">Trocar plano</button></section>' : ''}
+    <section class="cartao"><h2>Armazenamento</h2><p>${persistente ? 'Protegido contra limpeza automática do navegador.' : 'O navegador ainda não garantiu a proteção dos dados. Instale o app na tela inicial e mantenha o backup em dia.'}</p></section>`;
+}
 
 const boasVindas = () => `<section class="cartao"><h2>Para começar</h2>
   <ol><li><b>Instale primeiro.</b> No iPhone: Safari, Compartilhar, Adicionar à Tela de Início. No Android: menu do Chrome, Instalar app.</li>
@@ -274,6 +297,9 @@ function abrirSessao(s) {
 // ---------- Ações ----------
 const ACOES = {
   aba(v) { E.aba = v; if (v === 'treino') E.sessao = null; if (v === 'semana') E.semana = R.segundaDe(E.data); render(true); },
+  secao(v) { E.secao = v; render(true); },
+  letra(v) { E.letra = v; render(); },
+  verDieta() { E.aba = 'plano'; E.secao = 'dieta'; render(true); },
   data(v) { if (v > hoje) return; E.data = v; render(); },
   semana(v) { E.semana = R.addDias(E.semana, Number(v)); render(); },
   dieta(v) { mudarDia({ dieta: dia().dieta === v ? null : v }); render(); },
